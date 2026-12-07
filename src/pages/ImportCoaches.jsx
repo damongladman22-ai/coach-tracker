@@ -89,7 +89,10 @@ export default function ImportCoaches({ session }) {
       while (true) {
         const { data, error } = await supabase
           .from('schools')
+          // kind = 'college': non-college rows (US Soccer, Everton Academy) are
+          // attendance targets only and must not be import targets.
           .select('id, school, city, state, division, program_gender')
+          .eq('kind', 'college')
           .eq('program_gender', importGender)
           .order('school')
           .range(from, from + batchSize - 1);

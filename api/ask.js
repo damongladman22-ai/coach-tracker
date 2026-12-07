@@ -118,7 +118,12 @@ function refData(db) {
 }
 async function loadRefData(db) {
   const [schools, aliases, links] = await Promise.all([
-    allRows(() => db.from('schools').select('id,school,program_gender,division,conference,city,state').neq('is_active', false).order('id')),
+    // kind = 'college' only. schools also holds federation / academy / club
+    // rows (US Soccer, Everton Academy) that exist purely so a scout can be
+    // logged in attendance. They are not programmes -- no division, conference,
+    // roster or records -- so the assistant must never match a question to one
+    // or offer it as a place to play.
+    allRows(() => db.from('schools').select('id,school,program_gender,division,conference,city,state').eq('kind', 'college').neq('is_active', false).order('id')),
     allRows(() => db.from('school_aliases').select('id,school_id,alias_norm,kind').order('id')),
     allRows(() => db.from('school_federal_college')
       .select('school_id,unitid,college_facts(undergrad_enrollment,avg_net_price,admission_rate,sat_average,graduation_rate,locale,control,latitude,longitude,median_earnings_10yr,median_debt)')

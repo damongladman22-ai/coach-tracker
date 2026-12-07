@@ -33,13 +33,20 @@ function fakeDb(tables) {
 }
 const getPath = (o, p) => p.split('.').reduce((x, k) => (x == null ? x : x[k]), o)
 
-const S = (id, school, g, division, conference, city, state) => ({ id, school, program_gender: g, division, conference, city, state })
+const S = (id, school, g, division, conference, city, state) => ({ id, school, program_gender: g, division, conference, city, state, kind: 'college' })
 const schools = [
   S('osu-w', 'Ohio State University', 'W', 'NCAA D1', 'Big Ten', 'Columbus', 'Ohio'),
   S('wis-w', 'University of Wisconsin', 'W', 'NCAA D1', 'Big Ten', 'Madison', 'Wisconsin'),
   S('den-w', 'Denison University', 'W', 'NCAA D3', 'North Coast Athletic Conference', 'Granville', 'Ohio'),
   S('ken-w', 'Kenyon College', 'W', 'NCAA D3', 'North Coast Athletic Conference', 'Gambier', 'Ohio'),
   S('van-w', 'Vanderbilt University', 'W', 'NCAA D1', 'Southeastern Conference', 'Nashville', 'Tennessee'),
+]
+// Non-college rows live in `schools` too: federation / academy / club entries
+// that exist only so a scout can be logged in attendance. loadRefData filters
+// kind = 'college', so this row must be invisible to every lookup below.
+// Deliberately kept out of school_federal_college: it has no academic facts.
+const ORGS = [
+  { id: 'ussf-w', school: 'US Soccer', program_gender: 'W', division: null, conference: null, city: null, state: null, kind: 'federation' },
 ]
 const facts = {
   'osu-w': { undergrad_enrollment: 46000, avg_net_price: 20000, admission_rate: 0.53, sat_average: 1350, graduation_rate: 0.88, locale: 11, control: 1 },
@@ -49,7 +56,7 @@ const facts = {
   'van-w': { undergrad_enrollment: 7100, avg_net_price: 25000, admission_rate: 0.06, sat_average: 1530, graduation_rate: 0.93, locale: 11, control: 2 },
 }
 const tables = {
-  schools,
+  schools: [...schools, ...ORGS],
   school_aliases: [{ id: 1, school_id: 'osu-w', alias_norm: 'buckeyes', kind: 'nickname' }],
   school_federal_college: schools.map((s, i) => ({ school_id: s.id, unitid: 100 + i, college_facts: facts[s.id] })),
   college_major_catalog: [
@@ -80,6 +87,10 @@ async function run(tool, input) {
   assert.ok(r.matches.some(m => m.school_id === 'osu-w'), 'nickname')
   r = await run('find_school', { name: 'Siena Heights' })
   assert.equal(r.matches.length, 0)
+  // Non-college rows are filtered out of the reference data, so the assistant
+  // cannot match one or offer it as a place to play.
+  r = await run('find_school', { name: 'US Soccer' })
+  assert.equal(r.matches.length, 0, 'a federation row must never be matched as a school')
 }
 
 // find_programs: academic filters, major, conference short names, sorting

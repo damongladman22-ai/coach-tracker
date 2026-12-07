@@ -49,7 +49,12 @@ export default function PinControl({ client, division, gender, pins, colors, onA
       try {
         const { data, error } = await client
           .from('schools')
+          // kind = 'college': the sibling query above filters on division, which
+          // already excludes non-college rows; this name-search path does not,
+          // so it needs the filter explicitly or typing "ever" surfaces Everton
+          // Academy as a pinnable programme.
           .select('id, school, city, state, division, program_gender')
+          .eq('kind', 'college')
           .ilike('school', `%${q}%`)
           .neq('is_active', false)
           .order('school')

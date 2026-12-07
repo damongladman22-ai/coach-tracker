@@ -202,11 +202,16 @@ export default function CoachDirectory() {
     supabase.from('app_settings').select('value').eq('key', 'directory_email_enabled').single()
       .then(({ data }) => { if (data) setEmailLinksEnabled(data.value === 'true'); });
     (async () => {
-      const { count } = await supabase.from('schools').select('id', { count: 'exact', head: true });
+      // kind = 'college': schools also holds federation / academy / club rows
+      // (US Soccer, Everton Academy) that exist only so a scout can be logged
+      // in attendance. They are not programmes and must not appear here.
+      // The count is filtered too -- an unfiltered count would over-page.
+      const { count } = await supabase.from('schools').select('id', { count: 'exact', head: true }).eq('kind', 'college');
       const pages = Math.max(1, Math.ceil((count || 0) / BATCH));
       const results = await Promise.all(Array.from({ length: pages }, (_, i) =>
         supabase.from('schools')
           .select('id, school, city, state, division, conference, program_gender')
+          .eq('kind', 'college')
           .order('school').order('id')
           .range(i * BATCH, i * BATCH + BATCH - 1)));
       const allSchools = results.flatMap(r => r.data || []);

@@ -1,0 +1,53 @@
+name: Tests
+
+# Runs the repo's 31 test files on every push to main and on pull requests.
+#
+# WHY THIS EXISTS (2026-12-07)
+#
+# Until today these tests had never run automatically anywhere. Node is not
+# installed on the development Mac -- the app builds on Vercel at push time --
+# so `npm test` could not be run locally either. The practical effect was that
+# 31 files of assertions existed and nothing ever executed them.
+#
+# Vercel is not a substitute: it runs `vite build`, which catches syntax and
+# import errors and refuses to deploy a broken build, but it never runs the
+# test suite. A change that compiles and is wrong deployed clean.
+#
+# To run manually: Actions tab > Tests > "Run workflow".
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    name: npm test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          # Nothing pins a Node version in this repo (no engines field, no
+          # .nvmrc, nothing in vercel.json), so it is pinned here. If Vercel's
+          # runtime moves, change this to match rather than leaving them to
+          # drift apart silently.
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        # npm ci, not npm install: it installs exactly what package-lock.json
+        # specifies and fails if the lockfile is out of step with package.json.
+        run: npm ci
+
+      - name: Run tests
+        # `npm test` is a plain && chain of `node test/*.mjs`. Silence means
+        # every assertion passed; the first failure stops the chain and prints
+        # the AssertionError with its file.
+        run: npm test
