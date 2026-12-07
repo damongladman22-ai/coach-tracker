@@ -90,7 +90,8 @@ async function run(tool, input) {
   // Non-college rows are filtered out of the reference data, so the assistant
   // cannot match one or offer it as a place to play.
   r = await run('find_school', { name: 'US Soccer' })
-  assert.equal(r.matches.length, 0, 'a federation row must never be matched as a school')
+  assert.ok(!r.matches.some(m => m.school_id === 'ussf-w'),
+    'a federation row must never be matched as a school (find_school always returns a nearest guess, so check the id, not the count)')
 }
 
 // find_programs: academic filters, major, conference short names, sorting
@@ -222,7 +223,10 @@ async function run(tool, input) {
   assert.equal(r.ranked_by, 'distance')
   assert.equal(r.near, 'Columbus, OH')
   assert.equal(r.programs[0].card.label, 'away')
-  assert.ok(r.highlights.includes('Closest: Ohio State University (3 mi)'), 'closest worked out by the look-up')
+  // Wording is 'Closest in the whole search: ...' since the highlights were
+  // reworded; the school and distance were always right. This assertion sat
+  // stale because nothing ran this file until CI was added on 2026-12-07.
+  assert.ok(r.highlights.includes('Closest in the whole search: Ohio State University (3 mi)'), 'closest worked out by the look-up')
   assert.ok(r.highlights.some(h => h.startsWith('Lowest average net price: Ohio State University ($20,000')))
   assert.ok(r.highlights.includes('Most selective: Denison University (17% admitted)'))
   assert.ok(r.highlights.includes('Highest average SAT: Kenyon College (1420)'))
