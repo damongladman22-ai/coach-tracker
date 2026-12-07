@@ -102,7 +102,9 @@ export default function Schools({ session }) {
     state: '',
     type: 'Public',
     conference: '',
-    division: 'NCAA D1'
+    division: 'NCAA D1',
+    program_gender: 'W',
+    kind: 'college'
   })
   const [addingSchool, setAddingSchool] = useState(false)
   
@@ -116,7 +118,8 @@ export default function Schools({ session }) {
     type: 'Public',
     conference: '',
     division: 'NCAA D1',
-    coach_page_url: ''
+    coach_page_url: '',
+    kind: 'college'
   })
   const [savingSchool, setSavingSchool] = useState(false)
 
@@ -175,6 +178,16 @@ export default function Schools({ session }) {
     }
   }
 
+  // A non-college row (federation / academy / club) is an attendance target,
+  // not a programme: it has no division, conference or public/private type.
+  // Stripping them here is what stops the UI recreating the mess this column
+  // was added to fix -- a "US Soccer" row sitting in the directory as NCAA D1.
+  const schoolPayload = (form) => (
+    form.kind === 'college'
+      ? form
+      : { ...form, division: null, conference: null, type: null }
+  )
+
   const addSchool = async () => {
     if (!schoolFormData.school.trim()) {
       alert('School name is required')
@@ -184,7 +197,7 @@ export default function Schools({ session }) {
     setAddingSchool(true)
     const { data, error } = await supabase
       .from('schools')
-      .insert([schoolFormData])
+      .insert([schoolPayload(schoolFormData)])
       .select()
       .single()
     
@@ -200,7 +213,9 @@ export default function Schools({ session }) {
         state: '',
         type: 'Public',
         conference: '',
-        division: 'NCAA D1'
+        division: 'NCAA D1',
+        program_gender: 'W',
+        kind: 'college'
       })
     }
     setAddingSchool(false)
@@ -216,7 +231,8 @@ export default function Schools({ session }) {
       type: school.type || 'Public',
       conference: school.conference || '',
       division: school.division || 'NCAA D1',
-      coach_page_url: school.coach_page_url || ''
+      coach_page_url: school.coach_page_url || '',
+      kind: school.kind || 'college'
     })
     setShowEditSchool(true)
   }
@@ -230,7 +246,7 @@ export default function Schools({ session }) {
     setSavingSchool(true)
     const { data, error } = await supabase
       .from('schools')
-      .update(editSchoolFormData)
+      .update(schoolPayload(editSchoolFormData))
       .eq('id', editingSchool.id)
       .select()
       .single()
@@ -549,6 +565,39 @@ export default function Schools({ session }) {
               
               <div className="grid grid-cols-2 gap-3">
                 <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Program</label>
+                  <select
+                    value={schoolFormData.program_gender}
+                    onChange={(e) => setSchoolFormData({ ...schoolFormData, program_gender: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-lg"
+                  >
+                    <option value="W">Women's</option>
+                    <option value="M">Men's</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">Kind</label>
+                  <select
+                    value={schoolFormData.kind}
+                    onChange={(e) => setSchoolFormData({ ...schoolFormData, kind: e.target.value })}
+                    className="w-full px-3 py-2 border rounded-lg"
+                  >
+                    <option value="college">College</option>
+                    <option value="federation">Federation</option>
+                    <option value="academy">Academy</option>
+                    <option value="club">Club</option>
+                  </select>
+                  {schoolFormData.kind !== 'college' && (
+                    <p className="mt-1 text-xs text-gray-500">
+                      Attendance target only. Division, conference and type are cleared,
+                      and it is hidden from the directory and the assistant.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
                   <select
                     value={schoolFormData.type}
@@ -653,6 +702,25 @@ export default function Schools({ session }) {
                 </div>
               </div>
               
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Kind</label>
+                <select
+                  value={editSchoolFormData.kind}
+                  onChange={(e) => setEditSchoolFormData({ ...editSchoolFormData, kind: e.target.value })}
+                  className="w-full px-3 py-2 border rounded-lg"
+                >
+                  <option value="college">College</option>
+                  <option value="federation">Federation</option>
+                  <option value="academy">Academy</option>
+                  <option value="club">Club</option>
+                </select>
+                {editSchoolFormData.kind !== 'college' && (
+                  <p className="mt-1 text-xs text-gray-500">
+                    Attendance target only. Division, conference and type are cleared on save.
+                  </p>
+                )}
+              </div>
+
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Type</label>
