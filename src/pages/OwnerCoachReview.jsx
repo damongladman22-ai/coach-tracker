@@ -54,7 +54,11 @@ const SELECT_COLS =
   'id, change_type, raw_change_type, school_id, existing_coach_id, ' +
   'first_name, last_name, title, email, phone, ' +
   'current_first_name, current_last_name, current_title, current_email, current_phone, ' +
-  'source_url, confidence, created_at, schools(school, division, state, program_gender)'
+  'source_url, confidence, created_at, schools(school, division, state, program_gender), ' +
+  // AI reviewer, shadow mode (pipeline src/ai_reviewer.py, out_sql/42). Shown
+  // beside each row for comparison; it decides nothing. These columns must
+  // exist in the database before this select is deployed.
+  'ai_verdict, ai_reason, ai_model, ai_reviewed_at'
 
 function fullName(first, last) {
   return [first, last].filter(Boolean).join(' ').trim()
@@ -491,6 +495,8 @@ function ReviewRow({ row, showType, showSchool, busy, onApprove, onReject }) {
         <ChangeBody row={row} />
       </div>
 
+      <AiSuggestion row={row} />
+
       <div className="mt-3 flex items-center gap-2">
         <button
           onClick={onApprove}
@@ -600,6 +606,33 @@ function ChangeBody({ row }) {
           <span className="text-gray-900 font-medium">{after}</span>
         </div>
       ))}
+    </div>
+  )
+}
+
+// AI reviewer, SHADOW MODE: what the AI would have done with this row, and
+// why. It changes nothing -- Approve and Reject below are still the only way a
+// row is decided -- so the owner can compare before any decision is handed over.
+const AI_STYLE = {
+  approve: { box: 'bg-green-50 border-green-200', label: 'text-green-800', text: 'Approve' },
+  reject: { box: 'bg-red-50 border-red-200', label: 'text-red-800', text: 'Reject' },
+  escalate: { box: 'bg-amber-50 border-amber-200', label: 'text-amber-800', text: 'Needs you' },
+  error: { box: 'bg-gray-50 border-gray-200', label: 'text-gray-700', text: 'Could not judge' },
+}
+
+function AiSuggestion({ row }) {
+  const style = AI_STYLE[row.ai_verdict]
+  if (!style) return null
+  const byRule = row.ai_model === 'rule'
+  return (
+    <div className={`mt-3 rounded-md border px-3 py-2 text-sm ${style.box}`}>
+      <span className={`font-semibold ${style.label}`}>
+        AI suggests: {style.text}
+      </span>
+      <span className="text-gray-400 text-xs">
+        {' '}· {byRule ? 'placeholder rule' : 'shadow, not applied'}
+      </span>
+      {row.ai_reason && <div className="text-gray-700 mt-0.5">{row.ai_reason}</div>}
     </div>
   )
 }
