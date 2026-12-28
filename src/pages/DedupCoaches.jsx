@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { supabase } from '../lib/supabase'
 import OwnerLayout from '../components/OwnerLayout'
+import { findDuplicatePairs } from '../lib/coachDuplicates'
 
 // How a record reads on its "Keep" button, so two people with the same name
 // can still be told apart (14 Oct 2026: both buttons used to read "Keep Hogan").
@@ -52,6 +53,7 @@ export default function DedupCoaches({ session }) {
           .from('coaches')
           .select('*, schools(*)')
           .order('last_name')
+          .order('id') // surnames repeat: without this a record can be skipped or read twice between pages
           .range(page * pageSize, (page + 1) * pageSize - 1)
 
         if (error) throw error
@@ -105,172 +107,9 @@ export default function DedupCoaches({ session }) {
     }
   }
 
+  // Which pairs are suggested, and why: src/lib/coachDuplicates.js
   const findDuplicates = (coachesData) => {
-    const potentialDupes = []
-    const checked = new Set()
-
-    for (let i = 0; i < coachesData.length; i++) {
-      for (let j = i + 1; j < coachesData.length; j++) {
-        const a = coachesData[i]
-        const b = coachesData[j]
-
-        // Only compare coaches from the same school
-        if (a.school_id !== b.school_id) continue
-
-        const pairKey = [a.id, b.id].sort().join('-')
-        if (checked.has(pairKey)) continue
-        checked.add(pairKey)
-
-        // Skip if this pair was permanently dismissed
-        if (dismissedPairs.includes(pairKey)) continue
-
-        const matchType = getMatchType(a, b)
-        if (matchType) {
-          potentialDupes.push({
-            coach1: a,
-            coach2: b,
-            matchType,
-            score: getMatchScore(a, b)
-          })
-        }
-      }
-    }
-
-    // Sort by score (highest first)
-    potentialDupes.sort((a, b) => b.score - a.score)
-    setDuplicates(potentialDupes)
-  }
-
-  const getMatchType = (a, b) => {
-    const firstName1 = a.first_name.toLowerCase().trim()
-    const firstName2 = b.first_name.toLowerCase().trim()
-    const lastName1 = a.last_name.toLowerCase().trim()
-    const lastName2 = b.last_name.toLowerCase().trim()
-
-    // Exact match
-    if (firstName1 === firstName2 && lastName1 === lastName2) {
-      return 'exact'
-    }
-
-    // Last name must match or be very similar for fuzzy
-    // Allow more distance for longer names (e.g., "Waldron" vs "Waldrum")
-    const maxLastNameDistance = lastName1.length >= 6 || lastName2.length >= 6 ? 2 : 1
-    const lastNameMatch = lastName1 === lastName2 || 
-      levenshtein(lastName1, lastName2) <= maxLastNameDistance
-
-    if (!lastNameMatch) return null
-
-    // Check first name variations
-    if (
-      // One is initial of other: "J" vs "John"
-      firstName1[0] === firstName2[0] && (firstName1.length === 1 || firstName2.length === 1) ||
-      // One contains a period: "J." vs "John"
-      (firstName1.replace('.', '') === firstName2[0]) ||
-      (firstName2.replace('.', '') === firstName1[0]) ||
-      // Similar first names (1-2 char difference): "John" vs "Jon"
-      levenshtein(firstName1, firstName2) <= 2 ||
-      // One is nickname: check common nicknames
-      areNicknames(firstName1, firstName2)
-    ) {
-      return 'fuzzy'
-    }
-
-    return null
-  }
-
-  const getMatchScore = (a, b) => {
-    let score = 0
-    const firstName1 = a.first_name.toLowerCase().trim()
-    const firstName2 = b.first_name.toLowerCase().trim()
-    const lastName1 = a.last_name.toLowerCase().trim()
-    const lastName2 = b.last_name.toLowerCase().trim()
-
-    // Exact matches get highest score
-    if (firstName1 === firstName2) score += 50
-    if (lastName1 === lastName2) score += 50
-
-    // Close matches
-    if (levenshtein(firstName1, firstName2) === 1) score += 30
-    if (levenshtein(lastName1, lastName2) === 1) score += 30
-    if (levenshtein(lastName1, lastName2) === 2) score += 20
-
-    // Initial matches
-    if (firstName1[0] === firstName2[0]) score += 10
-
-    return score
-  }
-
-  // Levenshtein distance for fuzzy matching
-  const levenshtein = (a, b) => {
-    if (a.length === 0) return b.length
-    if (b.length === 0) return a.length
-
-    const matrix = []
-    for (let i = 0; i <= b.length; i++) {
-      matrix[i] = [i]
-    }
-    for (let j = 0; j <= a.length; j++) {
-      matrix[0][j] = j
-    }
-
-    for (let i = 1; i <= b.length; i++) {
-      for (let j = 1; j <= a.length; j++) {
-        if (b[i - 1] === a[j - 1]) {
-          matrix[i][j] = matrix[i - 1][j - 1]
-        } else {
-          matrix[i][j] = Math.min(
-            matrix[i - 1][j - 1] + 1,
-            matrix[i][j - 1] + 1,
-            matrix[i - 1][j] + 1
-          )
-        }
-      }
-    }
-    return matrix[b.length][a.length]
-  }
-
-  // Check common nicknames
-  const areNicknames = (name1, name2) => {
-    const nicknames = {
-      'william': ['will', 'bill', 'billy', 'willy'],
-      'robert': ['rob', 'bob', 'bobby', 'robbie'],
-      'richard': ['rich', 'rick', 'dick', 'ricky'],
-      'james': ['jim', 'jimmy', 'jamie'],
-      'john': ['jack', 'johnny', 'jon'],
-      'michael': ['mike', 'mikey', 'mick'],
-      'david': ['dave', 'davey'],
-      'joseph': ['joe', 'joey'],
-      'thomas': ['tom', 'tommy'],
-      'christopher': ['chris', 'topher'],
-      'daniel': ['dan', 'danny'],
-      'matthew': ['matt', 'matty'],
-      'anthony': ['tony', 'ant'],
-      'steven': ['steve', 'stevie'],
-      'stephen': ['steve', 'stevie'],
-      'edward': ['ed', 'eddie', 'ted', 'teddy'],
-      'charles': ['charlie', 'chuck'],
-      'jennifer': ['jen', 'jenny'],
-      'elizabeth': ['liz', 'beth', 'lizzy', 'betty'],
-      'katherine': ['kate', 'katie', 'kathy', 'kat'],
-      'catherine': ['kate', 'katie', 'cathy', 'cat'],
-      'margaret': ['maggie', 'meg', 'peggy'],
-      'patricia': ['pat', 'patty', 'trish'],
-      'jessica': ['jess', 'jessie'],
-      'ashley': ['ash'],
-      'samantha': ['sam', 'sammy'],
-      'amanda': ['mandy', 'amy'],
-      'rebecca': ['becca', 'becky'],
-      'christina': ['chris', 'tina', 'christy'],
-      'christine': ['chris', 'tina', 'christy'],
-    }
-
-    for (const [full, nicks] of Object.entries(nicknames)) {
-      const allNames = [full, ...nicks]
-      if (allNames.includes(name1) && allNames.includes(name2)) {
-        return true
-      }
-    }
-    return false
+    setDuplicates(findDuplicatePairs(coachesData, dismissedPairs))
   }
 
   const mergeCoaches = async (keepCoach, deleteCoach) => {
@@ -469,7 +308,7 @@ export default function DedupCoaches({ session }) {
       ) : (
         <div className="space-y-4">
           {filteredDuplicates.map((dup, idx) => {
-            const { coach1, coach2, matchType } = dup
+            const { coach1, coach2, matchType, reason } = dup
             const count1 = attendanceCounts[coach1.id] || 0
             const count2 = attendanceCounts[coach2.id] || 0
             const isSelected = selectedPair === idx
@@ -492,6 +331,9 @@ export default function DedupCoaches({ session }) {
                     <span className="text-sm text-gray-500 ml-2">
                       {coach1.schools?.school}
                     </span>
+                    {matchType === 'fuzzy' && (
+                      <div className="text-xs text-gray-500 mt-2">{reason}</div>
+                    )}
                   </div>
                   <button
                     onClick={() => dismissPair(coach1.id, coach2.id)}
@@ -621,7 +463,7 @@ export default function DedupCoaches({ session }) {
         <strong>How this works:</strong>
         <ul className="mt-2 space-y-1 list-disc list-inside">
           <li><strong>Exact duplicates</strong> = same first name, last name, and school</li>
-          <li><strong>Possible duplicates</strong> = similar names at same school (typos, nicknames, initials)</li>
+          <li><strong>Possible duplicates</strong> = similar names at same school (typos, nicknames, initials, suffixes), or the same personal email and last name</li>
           <li>When you merge, all attendance records move to the coach you keep</li>
           <li><strong>Smart merge:</strong> Contact info (email, phone, title) from the duplicate is automatically added if the keeper is missing it</li>
           <li>If one record has an initial (e.g., "J.") and the other has the full name, the full name is preserved</li>
